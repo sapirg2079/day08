@@ -202,33 +202,6 @@ def buried_surface(struct, c1, c2):
 
 
 # --------------------------------------------------------------------------- analysis
-def ipsae_score(pae, tok, c1, c2, ids1, ids2, pae_cutoff=10.0):
-    """ipSAE (Dunbrack 2025): ipTM-like score that only counts residue pairs with PAE < cutoff.
-    For each residue i of one chain, average 1/(1+(PAE/d0)^2) over the partner residues j that
-    AlphaFold aligns confidently to i; d0 depends on how many such j there are. The result is the
-    best residue, taken in both directions (A->B and B->A), then the larger of the two."""
-    if pae is None:
-        return None
-    ta = [tok.get((c1, r)) for r in ids1]
-    tb = [tok.get((c2, r)) for r in ids2]
-    if None in ta or None in tb:
-        return None
-    ab = pae[np.ix_(ta, tb)]
-    ba = pae[np.ix_(tb, ta)]
-
-    def one_way(m):
-        best = 0.0
-        for row in m:
-            ok = row < pae_cutoff
-            n = int(ok.sum())
-            if n == 0:
-                continue
-            d0 = max(1.0, 1.24 * (max(n, 27) - 15) ** (1 / 3) - 1.8)
-            best = max(best, float((1 / (1 + (row[ok] / d0) ** 2)).mean()))
-        return best
-    return max(one_way(ab), one_way(ba))
-
-
 def _pair_iptm(struct, summary_path, c1, c2):
     if not summary_path:
         return None
@@ -238,10 +211,6 @@ def _pair_iptm(struct, summary_path, c1, c2):
         return float(m[i][j])
     except Exception:
         return None
-
-
-def _r(x, n):
-    return None if x is None else round(x, n)
 
 
 def analyze_pair(struct, conf, c1, c2, cutoff, summary_path=None):
@@ -293,7 +262,6 @@ def analyze_pair(struct, conf, c1, c2, cutoff, summary_path=None):
         min_dist=round(float(R.min()), 2),
         pdockq=None if pdockq is None else round(pdockq, 3),
         iptm=_pair_iptm(struct, summary_path, c1, c2),
-        ipsae=(None if pae is None else _r(ipsae_score(pae, tok, c1, c2, A["ids"], B["ids"]), 3)),
     )
     metrics["verdict"], metrics["verdict_text"] = _verdict(metrics, cutoff)
 
@@ -331,8 +299,8 @@ def _verdict(m, cutoff):
         tier = 1
     else:
         tier = 0
-    # 2) global belief that the two proteins interact at all: ipTM and ipSAE can only lower the verdict
-    iptm, ips = m.get("iptm"), m.get("ipsae")
+    # 2) global belief that the two proteins interact at all: ipTM can only lower the verdict
+    iptm = m.get("iptm")
     notes = []
     if iptm is not None:
         if iptm < 0.4:
@@ -342,13 +310,6 @@ def _verdict(m, cutoff):
         elif iptm < 0.6:
             tier = min(tier, 1)
             notes.append(f"ipTM is {iptm:.2f} (below 0.6), so the interaction itself is uncertain.")
-    if ips is not None:
-        if ips < 0.3:
-            tier = 0
-            notes.append(f"ipSAE is {ips:.2f}: no region of the interface is confidently placed.")
-        elif ips < 0.5:
-            tier = min(tier, 1)
-            notes.append(f"ipSAE is {ips:.2f} (below 0.5).")
     name = _TIERS[tier]
     base = {"strong": "Contact with high confidence (low PAE and high pLDDT at the interface).",
             "moderate": "Contact with moderate confidence.",

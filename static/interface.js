@@ -104,7 +104,6 @@ function initInterface(rootId, uploadId, job, fmt, modelUrl) {
       card("Confident contacts", m.frac_confident === null ? "-" : Math.round(m.frac_confident * 100), "%", "Share of contacts with PAE below 5 Å") +
       card("pDockQ", fmtv(m.pdockq, 2), "", "Predicted interface quality. Above ~0.23 is acceptable (calibrated on AlphaFold2)") +
       card("ipTM", fmtv(m.iptm, 2), "", "AlphaFold&rsquo;s score for the whole pair. Above 0.6 is promising") +
-      card("ipSAE", fmtv(m.ipsae, 2), "", "Like ipTM, but only counts residue pairs AlphaFold is confident about (PAE below 10 Å), so a small real interface is not drowned out. Above ~0.5 suggests a real interaction") +
       card("Interface area", area, "Å²", "Half of the surface area hidden by the contact");
   }
 
