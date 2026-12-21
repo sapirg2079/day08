@@ -1,0 +1,177 @@
+{% extends "base.html" %}
+{% block content %}
+<script src="{{ url_for('static', filename='3Dmol-min.js') }}"></script>
+<h1>Results</h1>
+{% for j in jobs %}
+<section class="card">
+  <h2>{{ j.job }}</h2>
+  {% if j.missing %}<p class="warn">Missing: {{ j.missing|join(', ') }}</p>{% endif %}
+
+  {% if j.scores %}
+  {% macro sc(label, v, main=false) %}
+    <div class="score {{ 'main' if main }}"><div class="label">{{ label }}</div>
+    <div class="value">{{ v if v is not none else '-' }}</div></div>
+  {% endmacro %}
+  <div class="scores">
+    {{ sc('ipTM', j.scores.iptm, true) }}
+    {{ sc('pTM', j.scores.ptm) }}
+    {{ sc('min interchain PAE', j.scores.min_interchain_pae) }}
+    {{ sc('ranking score', j.scores.ranking_score) }}
+    {{ sc('clash', j.scores.has_clash) }}
+  </div>
+  {% endif %}
+
+  <div class="panels">
+    {% if j.has_model %}
+    <div class="panel">
+      <h3>3D structure</h3>
+      <div id="v{{ loop.index }}" class="viewer"></div>
+      <button onclick="paint({{ loop.index }},'chain')">Color by chain</button>
+      <button onclick="paint({{ loop.index }},'plddt')">Color by pLDDT</button>
+      <button onclick="window.viewers[{{ loop.index }}].zoomTo();window.viewers[{{ loop.index }}].render()">Reset view</button>
+      <div class="legend">
+        <span><i style="background:#0053d6"></i>&gt;90</span>
+        <span><i style="background:#65cbf3"></i>70-90</span>
+        <span><i style="background:#ffdb13"></i>50-70</span>
+        <span><i style="background:#ff7d45"></i>&lt;50 (pLDDT)</span>
+      </div>
+      <script>
+        (function(){
+          var i = {{ loop.index }};
+          window.viewers = window.viewers || {};
+          var box = document.getElementById("v"+i);
+          if (typeof $3Dmol === "undefined") { box.textContent = "3Dmol.js failed to load"; return; }
+          fetch("{{ url_for('model', upload_id=upload_id, job=j.job) }}").then(r => r.text()).then(txt => {
+            var v = $3Dmol.createViewer(box, {backgroundColor: "white"});
+            v.addModel(txt, "{{ j.fmt }}");
+            window.viewers[i] = v;
+            paint(i, "chain");
+          }).catch(e => { box.textContent = "Viewer error: " + e; });
+        })();
+      </script>
+    </div>
+    {% endif %}
+    {% if j.has_pae %}
+    <div class="panel pae">
+      <h3>Predicted aligned error (PAE) &ndash; click to highlight in 3D</h3>
+      <canvas id="p{{ loop.index }}" class="paecanvas"></canvas>
+      <div class="pae-bar"><span>0 Å</span><div></div><span>31.75 Å</span></div>
+      <div id="pi{{ loop.index }}" class="paeinfo">Click anywhere on the matrix.</div>
+      <div id="pb{{ loop.index }}"></div>
+      <script>document.addEventListener("DOMContentLoaded", function(){ initPae({{ loop.index }}, "{{ url_for('paedata', upload_id=upload_id, job=j.job) }}"); });</script>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endfor %}
+<script>
+var STOPS=[[0,68,27],[35,139,69],[116,196,118],[199,233,192],[247,252,245]];
+function paeColor(v){
+  var t=Math.min(Math.max(v/31.75,0),1)*(STOPS.length-1), k=Math.min(Math.floor(t),STOPS.length-2), f=t-k;
+  return STOPS[k].map(function(c,i){return Math.round(c+(STOPS[k+1][i]-c)*f);});
+}
+function initPae(i, url){
+  fetch(url).then(function(r){return r.json();}).then(function(d){
+    var n=d.pae.length, cv=document.getElementById("p"+i), S=900;
+    cv.width=S; cv.height=S;
+    var off=document.createElement("canvas"); off.width=n; off.height=n;
+    var octx=off.getContext("2d"), img=octx.createImageData(n,n);
+    var LUT=[]; for(var q=0;q<=320;q++) LUT.push(paeColor(q/10));
+    for(var y=0;y<n;y++){ var row=d.pae[y];
+      for(var x=0;x<n;x++){
+        var c=LUT[Math.min(320,Math.round(row[x]*10))], o=(y*n+x)*4;
+        img.data[o]=c[0];img.data[o+1]=c[1];img.data[o+2]=c[2];img.data[o+3]=255;
+      }
+    }
+    octx.putImageData(img,0,0);
+    var ctx=cv.getContext("2d"), sel=null, k=S/n;
+    function draw(){
+      ctx.imageSmoothingEnabled=false;
+      ctx.drawImage(off,0,0,S,S);
+      ctx.strokeStyle="#000"; ctx.lineWidth=2;
+      for(var j=1;j<n;j++) if(d.chains[j]!==d.chains[j-1]){
+        ctx.beginPath();ctx.moveTo(j*k,0);ctx.lineTo(j*k,S);ctx.moveTo(0,j*k);ctx.lineTo(S,j*k);ctx.stroke();
+      }
+      if(sel){
+        ctx.strokeStyle="#e5173f"; ctx.lineWidth=2;
+        ctx.beginPath();ctx.moveTo(sel.x*k+k/2,0);ctx.lineTo(sel.x*k+k/2,S);
+        ctx.moveTo(0,sel.y*k+k/2);ctx.lineTo(S,sel.y*k+k/2);ctx.stroke();
+      }
+    }
+    function pos(e){
+      var r=cv.getBoundingClientRect();
+      return {x:Math.min(n-1,Math.max(0,Math.floor((e.clientX-r.left)/r.width*n))),
+              y:Math.min(n-1,Math.max(0,Math.floor((e.clientY-r.top)/r.height*n)))};
+    }
+    var info=document.getElementById("pi"+i);
+    cv.style.cursor="crosshair";
+    cv.addEventListener("click",function(e){
+      var p=pos(e); sel=p; draw();
+      var a=d.chains[p.y]+":"+d.res[p.y], b=d.chains[p.x]+":"+d.res[p.x];
+      info.innerHTML="<b>Aligned</b> (row) "+a+" &nbsp;&middot;&nbsp; <b>Scored</b> (column) "+b+
+                     " &nbsp;&middot;&nbsp; PAE = <b>"+d.pae[p.y][p.x]+" Å</b>";
+      highlight(i,[{chain:d.chains[p.y],resi:d.res[p.y],color:"#e5173f"},
+                   {chain:d.chains[p.x],resi:d.res[p.x],color:"#1f4fd8"}]);
+    });
+    // one button per chain: highlights the whole chain in 3D
+    var ch=[]; d.chains.forEach(function(c){if(ch.indexOf(c)<0)ch.push(c);});
+    var bar=document.getElementById("pb"+i);
+    ch.forEach(function(c){
+      var b=document.createElement("button"); b.textContent="Show chain "+c;
+      b.onclick=function(){highlightChain(i,c); info.innerHTML="Chain <b>"+c+"</b> highlighted in 3D";};
+      bar.appendChild(b);
+    });
+    var r=document.createElement("button"); r.textContent="Clear";
+    r.onclick=function(){sel=null;draw();clearHighlight(i);info.textContent="Click anywhere on the matrix.";};
+    bar.appendChild(r);
+    draw();
+  });
+}
+function clearHighlight(i){
+  var v=window.viewers&&window.viewers[i]; if(!v)return;
+  v.removeAllLabels(); v.removeAllShapes();
+  if(window.chainHL&&window.chainHL[i]){ window.chainHL[i]=false; paint(i,window.mode&&window.mode[i]||"chain"); }
+  else v.render();
+}
+function resAtom(v, chain, resi){
+  var a=v.selectedAtoms({chain:chain,resi:resi,atom:"CA"});
+  if(!a.length) a=v.selectedAtoms({chain:chain,resi:resi});
+  return a[0];
+}
+function highlight(i, items){
+  var v=window.viewers&&window.viewers[i]; if(!v)return;
+  v.removeAllLabels(); v.removeAllShapes();       // shapes are cheap: the cartoon is NOT rebuilt
+  items.forEach(function(it){
+    var at=resAtom(v,it.chain,it.resi); if(!at)return;
+    var c={x:at.x,y:at.y,z:at.z};
+    v.addSphere({center:c,radius:1.8,color:it.color,alpha:0.95});
+    v.addLabel(it.chain+":"+it.resi,{position:c,backgroundColor:it.color,fontColor:"white",fontSize:20,
+               backgroundOpacity:0.9,inFront:true});
+  });
+  v.render();
+}
+function highlightChain(i, chain){
+  var v=window.viewers&&window.viewers[i]; if(!v)return;
+  v.removeAllLabels(); v.removeAllShapes();
+  window.chainHL=window.chainHL||{}; window.chainHL[i]=true;
+  var chains=[]; v.selectedAtoms({}).forEach(function(a){ if(chains.indexOf(a.chain)<0) chains.push(a.chain); });
+  chains.forEach(function(c){ v.setStyle({chain:c},{cartoon:{color: c===chain ? "#e5173f" : "#d0d4dc"}}); });
+  v.render();
+}
+function paint(i, mode) {
+  window.mode = window.mode || {}; window.mode[i] = mode;
+  var v = window.viewers[i];
+  if (!v) return;
+  if (mode === "chain") {
+    v.setStyle({}, {cartoon: {colorscheme: "chain"}});
+  } else {  // AF3 stores pLDDT in the B-factor column
+    v.setStyle({}, {cartoon: {colorfunc: function(a) {
+      var b = a.b;
+      return b > 90 ? "#0053d6" : b > 70 ? "#65cbf3" : b > 50 ? "#ffdb13" : "#ff7d45";
+    }}});
+  }
+  v.zoomTo(); v.render();
+}
+</script>
+<a class="btn" href="{{ url_for('upload') }}" style="display:inline-block;text-decoration:none">Upload other files</a>
+{% endblock %}

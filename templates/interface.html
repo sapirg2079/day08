@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+{% block content %}
+<script src="{{ url_for('static', filename='3Dmol-min.js') }}"></script>
+<script src="{{ url_for('static', filename='interface.js') }}"></script>
+<h1>Where do the two proteins touch?</h1>
+<p class="lead">AlphaFold predicted the two proteins together. Below, the part of each protein that comes close to the other protein
+(the <b style="color:#e5173f">contact region</b>) is painted red on the 3D model.</p>
+{% for j in jobs %}
+<section class="card" id="job{{ loop.index }}">
+  <h2>{{ j.job }}</h2>
+  <div class="banner none" data-role="banner">Analyzing&hellip;</div>
+
+  <div class="controls">
+    <label>Proteins <select data-role="pair"></select></label>
+    <label>Count as touching when closer than <input type="number" data-role="cutoff" value="5" min="1" max="15" step="0.5"> Å</label>
+  </div>
+
+  <div class="summary" data-role="summary"></div>
+
+  <div class="viewgrid">
+    <div>
+      <div class="viewer" data-role="viewer"><div class="empty" data-role="empty" style="display:none"></div></div>
+    </div>
+    <aside class="side">
+      <h3>What to show</h3>
+      <div class="seg" data-role="modes">
+        <button data-mode="whole" class="on">Whole proteins</button><button data-mode="contact">Contact region only</button>
+      </div>
+      <div class="seg" data-role="colors" style="margin-top:10px">
+        <button data-color="protein" class="on">Color by protein</button><button data-color="plddt">Color by confidence</button>
+      </div>
+      <div style="margin-top:6px"><button data-role="zoom">Zoom to contact region</button></div>
+      <h3>Color key</h3>
+      <div class="legend" data-role="legend"></div>
+      <h3>Selected residue <span style="font-weight:400">(click the model or a map)</span></h3>
+      <div class="resinfo" data-role="resinfo">Click any residue in the 3D model to see whether it is in the contact region.</div>
+    </aside>
+  </div>
+
+  <h3 style="color:var(--muted)">Protein maps</h3>
+  <p class="lead" style="margin-top:-.4em">Each protein as a line from its first to its last residue. Click anywhere on a line to find that residue in the 3D model.</p>
+  <canvas class="tracks" data-role="tracks"></canvas>
+
+  <h3 style="color:var(--muted);margin-top:34px">Catalytic site</h3>
+  <div class="helpbox">
+    <b>How to use:</b> (1) Click <i>Copy sequence</i> and paste it into NCBI&rsquo;s CD-Search (link on each card).
+    (2) Type the active-site residues NCBI reports in the first box, e.g. <code>H45, K48, D120-122</code>.
+    (3) In the second box type where <i>you</i> think the catalytic site is. The residues are marked in 3D and on the maps,
+    and you are told whether they lie in the contact region.
+  </div>
+  <div class="sites" data-role="sites"></div>
+  <div class="res" data-role="crosssite" style="margin-top:14px;font-size:1.1rem"></div>
+
+  <details class="more">
+    <summary>Detailed numbers, contact map and residue table</summary>
+    <div class="scores" data-role="scores"></div>
+    <div class="controls">
+      <label>Contact map colored by <select data-role="layer"><option value="dist">Minimum distance</option></select></label>
+    </div>
+    <p class="lead" style="margin-top:0">Rows are residues of the first protein, columns of the second. A colored cell means those two residues touch.
+       Click a cell to see the pair in 3D.</p>
+    <canvas class="mapcanvas" data-role="map" style="max-width:1000px"></canvas>
+    <div class="paeinfo" data-role="mapinfo">Hover or click on the map.</div>
+    <h3 style="margin-top:30px;color:var(--muted)">Contacting residues <span data-role="count"></span></h3>
+    <button data-role="csv" style="margin-top:0">Download CSV</button>
+    <div class="tablewrap"><table class="ct" data-role="table"></table></div>
+  </details>
+</section>
+<script>document.addEventListener("DOMContentLoaded", function(){
+  initInterface("job{{ loop.index }}", "{{ upload_id }}", "{{ j.job }}", "{{ j.fmt }}",
+    "{{ url_for('model', upload_id=upload_id, job=j.job) }}");
+});</script>
+{% endfor %}
+{% if not jobs %}<p class="warn">No model (.cif) file was uploaded &ndash; the interface analysis needs one.</p>{% endif %}
+{% endblock %}

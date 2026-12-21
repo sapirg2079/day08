@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+<h1>AlphaFold 3 result viewer</h1>
+{% for m in get_flashed_messages() %}<p class="err">{{ m }}</p>{% endfor %}
+<div class="card">
+<p>Select the output files of one or more jobs:</p>
+<ul>
+  <li><code>*_model.cif</code> &ndash; 3D structure</li>
+  <li><code>*_summary_confidences.json</code> &ndash; ipTM / pTM</li>
+  <li><code>*_confidences.json</code> &ndash; PAE matrix</li>
+</ul>
+<form method="post" enctype="multipart/form-data">
+  <input type="file" name="files" multiple required>
+  <button class="primary" type="submit">Analyze</button>
+</form>
+</div>
+{% endblock %}
