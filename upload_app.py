@@ -16,7 +16,6 @@ from flask import Flask, render_template, request, redirect, url_for, send_file,
 
 import parse_af
 import interface_analysis as ia
-import blast_lookup
 
 app = Flask(__name__)
 app.secret_key = "dev-only"
@@ -178,29 +177,6 @@ def api_bsa(upload_id, job):
     struct = ia.load_structure(files["model"])
     _, _, c1, c2 = _pair_args(struct, files)
     return jsonify(ia.buried_surface(struct, c1, c2))
-
-
-@app.route("/api/blast/<upload_id>/<job>", methods=["POST"])
-def api_blast_start(upload_id, job):
-    """Starts an NCBI BLAST lookup for ONE chain. Only called when the user clicks the button."""
-    files = collect_jobs(upload_id).get(job, {})
-    if "model" not in files:
-        abort(404)
-    struct = ia.load_structure(files["model"])
-    body = request.get_json(silent=True) or {}
-    chain = body.get("chain")
-    if chain not in struct.chains:
-        abort(400)
-    seq = "".join(ia.ONE.get(n, "X") for n in struct.chains[chain]["names"])
-    return jsonify(id=blast_lookup.start(seq, body.get("db", "swissprot")), length=len(seq))
-
-
-@app.route("/api/blast/status/<jid>")
-def api_blast_status(jid):
-    st = blast_lookup.get_status(jid)
-    if st is None:
-        abort(404)
-    return jsonify(st)
 
 
 @app.route("/model/<upload_id>/<job>")

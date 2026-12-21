@@ -290,5 +290,4 @@ A low score does not prove there is no interaction - AlphaFold can miss real one
 | `static/3Dmol-min.js` | The 3D molecule viewer library (included). |
 | `templates/` | The HTML pages. |
 | `summary.csv` | Output of `prepare.py`. |
-| `blast_lookup.py` | Old automatic NCBI BLAST lookup. **Not used any more**; can be deleted. |
 | `af3_predictions/` | Your AlphaFold data. Not uploaded to GitHub (too large). |
