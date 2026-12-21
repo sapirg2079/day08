@@ -55,18 +55,6 @@ Where the two proteins touch.
 
 A prediction is not an experiment: a high score means AlphaFold is confident, not that the interaction is proven.
 
-## Many pairs at once (optional)
-
-For a whole operon (~150 pairs):
-
-```bash
-python prepare.py /path/to/alphafold_runs   # once; builds summary.csv
-python app.py                               # table + heat-map of ipTM for all pairs
-```
-
-Job names must end with the two gene IDs (e.g. `dfr1_2698162308_2698162309`); otherwise edit `split_pair()` in `prepare.py`.
-Both apps use port 5000 by default, so do not run them together without changing the port.
-
 ## Problems
 
 - `No module named flask` -> run the `pip install` line above.

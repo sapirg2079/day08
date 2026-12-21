@@ -1,3 +1,8 @@
 af3_predictions/
 __pycache__/
 *.pyc
+summary.csv
+app.py
+prepare.py
+templates/index.html
+templates/pair.html
