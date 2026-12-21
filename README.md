@@ -18,8 +18,9 @@ Your files stay on your computer; nothing is uploaded to the internet.
 python upload_app.py
 ```
 
-Open http://127.0.0.1:5000, choose the files (one or several predictions, any order) and press **Analyze**.
-Stop with `Ctrl + C`. If the port is busy: `python upload_app.py 5002`.
+Open http://127.0.0.1:5001, choose the files (one or several predictions, any order) and press **Analyze**.
+The viewer always uses port **5001**.
+Stop with `Ctrl + C`. If port 5001 is busy: `python upload_app.py 5002`.
 
 ## The tabs
 

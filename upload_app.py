@@ -1,6 +1,6 @@
 """
 upload_app.py - upload AlphaFold 3 output files and inspect them.
-Run:  python upload_app.py   then open http://127.0.0.1:5000
+Run:  python upload_app.py   then open http://127.0.0.1:5001
 
 Upload (any number of jobs at once, any order):
     <job>_model.cif                  -> 3D structure
@@ -188,4 +188,4 @@ def model(upload_id, job):
 
 
 if __name__ == "__main__":
-    app.run(debug=True, port=int(sys.argv[1]) if len(sys.argv) > 1 else 5000)
+    app.run(debug=True, port=int(sys.argv[1]) if len(sys.argv) > 1 else 5001)
