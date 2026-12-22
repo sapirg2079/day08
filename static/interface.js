@@ -4,6 +4,7 @@ var PALE = {a: "#8fb0f7", b: "#f6b878"}, DARK = {a: "#2f6fed", b: "#f28e2b"};
 var TITLES = {none: "The proteins do not touch", strong: "The proteins touch - high confidence",
               moderate: "The proteins touch - moderate confidence", weak: "The proteins touch - but AlphaFold is not confident",
               contact: "The proteins touch"};
+var IPTM_MIN = 0.4;   // below this AlphaFold does not believe the proteins interact: no red "contact" marks
 var CONF_WORD = {none: "-", strong: "High", moderate: "Medium", weak: "Low", contact: "?"};
 
 function plddtColor(b) { return b > 90 ? "#0053d6" : b > 70 ? "#65cbf3" : b > 50 ? "#ffdb13" : "#ff7d45"; }
@@ -18,7 +19,7 @@ function initInterface(rootId, uploadId, job, fmt, modelUrl) {
   var root = document.getElementById(rootId);
   function $(r) { return root.querySelector('[data-role="' + r + '"]'); }
   var st = {data: null, pair: null, cutoff: 5, mode: "whole", color: "protein", layer: "dist",
-            sel: null, selRes: null, viewer: null, bsa: null, pos: {}, sites: {}, tracksGeo: null, hoverLabel: null};
+            sel: null, selRes: null, force: false, viewer: null, bsa: null, pos: {}, sites: {}, tracksGeo: null, hoverLabel: null};
   var cv = $("map"), ctx = cv.getContext("2d");
   var tk = $("tracks"), tctx = tk.getContext("2d");
   var geo = null;
@@ -39,7 +40,7 @@ function initInterface(rootId, uploadId, job, fmt, modelUrl) {
       st.pos = {a: {}, b: {}};
       d.a.ids.forEach(function (r, k) { st.pos.a[r] = k; });
       d.b.ids.forEach(function (r, k) { st.pos.b[r] = k; });
-      if (newPair) { st.sel = null; st.selRes = null; st.bsa = null; buildSites(); loadBsa(); }
+      if (newPair) { st.force = false; st.sel = null; st.selRes = null; st.bsa = null; buildSites(); loadBsa(); }
       render();
     }).catch(function (e) { $("banner").className = "banner weak"; $("banner").textContent = "Error: " + e.message; });
   }
@@ -48,14 +49,24 @@ function initInterface(rootId, uploadId, job, fmt, modelUrl) {
     api("bsa", {pair: pair}).then(function (b) { if (pair === st.pair) { st.bsa = b; renderSummary(); renderScores(); } });
   }
   function side(k) { return st.data[k]; }
-  function inContact(sd, i) { return sd.mind[i] <= st.data.cutoff; }
+  function lowIptm() { var v = st.data.metrics.iptm; return v !== null && v !== undefined && v < IPTM_MIN && !st.force; }
+  function inContact(sd, i) { return !lowIptm() && sd.mind[i] <= st.data.cutoff; }
 
   /* ================================================================ render */
   function render() {
     var d = st.data, m = d.metrics;
     var b = $("banner");
-    b.className = "banner " + m.verdict;
-    b.innerHTML = "<b>" + TITLES[m.verdict] + "</b> &ndash; " + m.verdict_text;
+    var lowI = m.iptm !== null && m.iptm !== undefined && m.iptm < IPTM_MIN;
+    if (lowI) {
+      b.className = "banner weak";
+      b.innerHTML = "<b>No reliable interaction</b> &ndash; ipTM is " + m.iptm.toFixed(2) + " (below " + IPTM_MIN +
+        "): AlphaFold does not believe these proteins interact, so the contact region is " + (st.force ? "shown" : "hidden") +
+        " (the model only places them next to each other). <a href='#' data-role='force'>" + (st.force ? "Hide it again" : "Show it anyway") + "</a>";
+      b.querySelector("[data-role=force]").onclick = function (e) { e.preventDefault(); st.force = !st.force; render(); };
+    } else {
+      b.className = "banner " + m.verdict;
+      b.innerHTML = "<b>" + TITLES[m.verdict] + "</b> &ndash; " + m.verdict_text;
+    }
 
     var sel = $("pair");
     if (sel.options.length !== d.pairs.length)
@@ -73,11 +84,12 @@ function initInterface(rootId, uploadId, job, fmt, modelUrl) {
   }
 
   function renderSummary() {
-    var d = st.data, m = d.metrics, n = m.n_contacts;
+    var d = st.data, m = d.metrics, n = lowIptm() ? 0 : m.n_contacts;
     var area = st.bsa ? "about " + Math.round(st.bsa.interface_area) + " Å² of surface is hidden by the contact. " : "";
     var c1 = '<div class="score ' + (n ? "main" : "") + '"><div class="label">Do they touch?</div><div class="value">' + (n ? "Yes" : "No") +
              '</div><div class="sub">' + (n ? n + " pairs of residues are closer than " + d.cutoff + " Å."
-                                              : "The closest atoms are " + m.min_dist + " Å apart.") + "</div></div>";
+                                              : lowIptm() ? "Not reliable: ipTM is only " + m.iptm.toFixed(2) + " (below " + IPTM_MIN + ")."
+                                                          : "The closest atoms are " + m.min_dist + " Å apart.") + "</div></div>";
     var c2 = '<div class="score"><div class="label">Size of the contact region</div><div class="value">' +
              (n ? m.n_res_a + " + " + m.n_res_b : "-") + '<span style="font-size:1.1rem"> residues</span></div><div class="sub">' +
              (n ? area + "Stable complexes usually bury more than ~1000 Å²." : "") + "</div></div>";
@@ -127,7 +139,7 @@ function initInterface(rootId, uploadId, job, fmt, modelUrl) {
   /* ================================================================ 3D view */
   function contactIds(k) {
     var sd = side(k), out = [];
-    sd.mind.forEach(function (v, i) { if (v <= st.data.cutoff) out.push(sd.ids[i]); });
+    sd.mind.forEach(function (v, i) { if (!lowIptm() && v <= st.data.cutoff) out.push(sd.ids[i]); });
     return out;
   }
   function baseCartoon(k) {
@@ -145,7 +157,8 @@ function initInterface(rootId, uploadId, job, fmt, modelUrl) {
     var empty = $("empty");
     if (!ra.length && !rb.length) {
       empty.style.display = "flex";
-      empty.textContent = "The proteins do not come closer than " + d.cutoff + " Å, so there is no contact region to show.";
+      empty.textContent = lowIptm() ? "ipTM is only " + d.metrics.iptm.toFixed(2) + ", so AlphaFold does not believe these proteins interact. No contact region is shown."
+                                    : "The proteins do not come closer than " + d.cutoff + " Å, so there is no contact region to show.";
     } else empty.style.display = "none";
     v.render();
     redrawShapes();
@@ -206,7 +219,7 @@ function initInterface(rootId, uploadId, job, fmt, modelUrl) {
     var sd = side(k), i = st.pos[k][resi];
     if (i === undefined) return;
     st.selRes = {chain: chain, resi: resi, k: k};
-    var dist = sd.mind[i], pl = sd.plddt[i], touching = dist <= d.cutoff, tags = [];
+    var dist = sd.mind[i], pl = sd.plddt[i], touching = inContact(sd, i), tags = [];
     var s = st.sites[chain] || {};
     if (s.ncbi && s.ncbi.ids.indexOf(resi) >= 0) tags.push('<span class="chip in">NCBI catalytic residue</span>');
     if (s.est && s.est.ids.indexOf(resi) >= 0) tags.push('<span class="chip in" style="background:#ece3ff;color:#4a14a6">my catalytic estimate</span>');
@@ -240,7 +253,7 @@ function initInterface(rootId, uploadId, job, fmt, modelUrl) {
         for (var i = 0; i < len; i++) {
           var x = ML + i * w, color = null, ww = Math.max(w, 1);
           if (li === 0) { tctx.globalAlpha = 0.85; color = plddtColor(sd.plddt[i]); }
-          else if (li === 1 && sd.mind[i] <= d.cutoff) color = CONTACT;
+          else if (li === 1 && inContact(sd, i)) color = CONTACT;
           else if (li === 2 && s.ncbi && s.ncbi.set[sd.ids[i]]) { color = NCBI_COL; ww = Math.max(w, 4); x -= (ww - w) / 2; }
           else if (li === 3 && s.est && s.est.set[sd.ids[i]]) { color = EST_COL; ww = Math.max(w, 4); x -= (ww - w) / 2; }
           if (color) { tctx.fillStyle = color; tctx.fillRect(x, y, ww, LH); }
@@ -359,7 +372,7 @@ function initInterface(rootId, uploadId, job, fmt, modelUrl) {
                   " &nbsp;The closest one is " + closest.toFixed(1) + " Å from the other protein.";
           html += '<table class="mini"><tr><th>Residue</th><th>Distance to other protein</th><th></th></tr>';
           res.ids.forEach(function (r) {
-            var i = st.pos[k][r], dd = sd.mind[i], c = dd <= d.cutoff;
+            var i = st.pos[k][r], dd = sd.mind[i], c = inContact(sd, i);
             html += "<tr><td>" + ONE(sd.names[i]) + r + "</td><td>" + dd.toFixed(1) + " Å</td><td>" + (c ? "<b style='color:#a3122c'>contact</b>" : "") + "</td></tr>";
           });
           html += "</table>";
@@ -407,7 +420,7 @@ function initInterface(rootId, uploadId, job, fmt, modelUrl) {
       if (st.layer === "cp" && d.cp) c = lerp([255, 255, 255], [8, 48, 107], Math.sqrt(d.cp[i][j]));
       else {
         var dv = d.dist[i][j];
-        c = dv <= cut ? lerp([139, 0, 0], [253, 141, 60], dv / cut) : lerp([226, 231, 240], [255, 255, 255], Math.min(1, (dv - cut) / (20 - cut)));
+        c = (dv <= cut && !lowIptm()) ? lerp([139, 0, 0], [253, 141, 60], dv / cut) : lerp([226, 231, 240], [255, 255, 255], Math.min(1, (dv - cut) / (20 - cut)));
       }
       var o = (i * n2 + j) * 4;
       img.data[o] = c[0]; img.data[o + 1] = c[1]; img.data[o + 2] = c[2]; img.data[o + 3] = 255;
