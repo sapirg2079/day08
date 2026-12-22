@@ -21,6 +21,10 @@ python upload_app.py
 ```
 
 Open http://127.0.0.1:5001, choose the files (one or several predictions, any order) and press **Analyze**.
+
+**Want to try it first?** The folder `example data for analysis/` contains ready-made AlphaFold 3 predictions
+(`example 1`: beta + alpha hemoglobin dimer, `example 2`: GFP + alpha hemoglobin).
+Select the three files of one example (`*_model.cif`, `*_summary_confidences.json`, `*_confidences.json`) and press **Analyze**.
 The viewer always uses port **5001**.
 Stop with `Ctrl + C`. If port 5001 is busy: `python upload_app.py 5002`.
 
@@ -38,6 +42,7 @@ Where the two proteins touch.
 - **Three summary boxes** - do they touch, how big is the contact region (stable complexes bury >1000 Å²), and **can we trust it** (High / Medium / Low).
   The verdict combines the confidence of the touching residues with the overall ipTM: low ipTM always lowers it,
   because AlphaFold places two chains next to each other even when they do not really interact.
+  If **ipTM is below 0.4** the red contact region is hidden everywhere (a "Show it anyway" link in the banner brings it back).
 - **3D view** - contact region in red; choose whole proteins or contact only; click a residue for details.
 - **Protein maps** - each protein as a line, contact region marked.
 - **Catalytic site** - check whether the active site lies in the contact region:
