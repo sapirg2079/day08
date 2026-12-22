@@ -1,5 +1,7 @@
 # AlphaFold 3 viewer
 
+> **Note:** This is an early version. I am working on it and plan to make changes in the coming days.
+
 A small website that runs on your own computer and answers: **do these two proteins really interact, and where do they touch?**
 Your files stay on your computer; nothing is uploaded to the internet.
 
